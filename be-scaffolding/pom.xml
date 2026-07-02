@@ -29,6 +29,8 @@
 	<properties>
 		<java.version>21</java.version>
 		<modelmapper.version>3.1.1</modelmapper.version>
+		<jjwt.version>0.12.6</jjwt.version>
+		<jacoco.version>0.8.12</jacoco.version>
 	</properties>
 	<dependencies>
 		<!--    Spring dependencies    -->
@@ -101,10 +103,34 @@
 			<artifactId>spring-boot-starter-websocket</artifactId>
 		</dependency>
 
+		<!--    Spring Security (auth/authorization)    -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-test</artifactId>
+			<artifactId>spring-boot-starter-security</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.springframework.security</groupId>
+			<artifactId>spring-security-test</artifactId>
 			<scope>test</scope>
+		</dependency>
+
+		<!--    JWT (io.jsonwebtoken / jjwt)    -->
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-api</artifactId>
+			<version>${jjwt.version}</version>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-impl</artifactId>
+			<version>${jjwt.version}</version>
+			<scope>runtime</scope>
+		</dependency>
+		<dependency>
+			<groupId>io.jsonwebtoken</groupId>
+			<artifactId>jjwt-jackson</artifactId>
+			<version>${jjwt.version}</version>
+			<scope>runtime</scope>
 		</dependency>
 	</dependencies>
 
@@ -113,6 +139,40 @@
 			<plugin>
 				<groupId>org.springframework.boot</groupId>
 				<artifactId>spring-boot-maven-plugin</artifactId>
+			</plugin>
+
+			<!--    JaCoCo — cobertura 95% obligatoria (ver skills/coverage-95.md)    -->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>${jacoco.version}</version>
+				<executions>
+					<execution>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>test</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+				</executions>
+				<configuration>
+					<!--
+						Los profesores miden cobertura de LÍNEA sobre la TOTALIDAD de las clases,
+						sin exclusiones injustificadas. Por eso acá se excluye SOLO la clase main
+						(no tiene lógica testeable). El boilerplate de Lombok (getters/builders/
+						equals/…) NO se excluye por paquete: lo ignora `lombok.config`
+						(addLombokGeneratedAnnotation). Ver skills/coverage-95.md.
+						NUNCA excluir DTOs/config/servicios para inflar el número.
+					-->
+					<excludes>
+						<exclude>**/ScaffoldingApplication.*</exclude>
+					</excludes>
+				</configuration>
 			</plugin>
 		</plugins>
 	</build>

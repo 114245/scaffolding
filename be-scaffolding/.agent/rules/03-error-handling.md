@@ -18,15 +18,15 @@ Estas reglas son **no negociables**. Varios enunciados penalizan explícitamente
 ```java
 // Controller — valida formato
 @PostMapping
-public ResponseEntity<PrestamoResponseDTO> crear(@Valid @RequestBody PrestamoRequestDTO dto) {
-    return ResponseEntity.ok(prestamoService.registrar(dto));
+public ResponseEntity<LoanResponseDTO> create(@Valid @RequestBody LoanRequestDTO dto) {
+    return ResponseEntity.ok(loanService.create(dto));
 }
 ```
 
 ```java
 // Service — valida negocio
-if (prestamoRepository.existsBySocioIdAndStatus(socioId, "ACTIVO")) {
-    throw new ReglaNegocioException("El socio ya tiene un préstamo activo");
+if (loanRepository.existsByMemberIdAndStatus(memberId, "ACTIVE")) {
+    throw new BusinessRuleException("El socio ya tiene un préstamo activo");   // mensaje al usuario en español
 }
 ```
 
@@ -37,18 +37,20 @@ if (prestamoRepository.existsBySocioIdAndStatus(socioId, "ACTIVO")) {
 Definir excepciones propias que extiendan `RuntimeException`:
 
 ```java
-public class RecursoNoEncontradoException extends RuntimeException {
-    public RecursoNoEncontradoException(String msg) { super(msg); }
+public class ResourceNotFoundException extends RuntimeException {
+    public ResourceNotFoundException(String msg) { super(msg); }
 }
-public class ReglaNegocioException extends RuntimeException {
-    public ReglaNegocioException(String msg) { super(msg); }
+public class BusinessRuleException extends RuntimeException {
+    public BusinessRuleException(String msg) { super(msg); }
 }
 ```
 
-- `RecursoNoEncontradoException` → **404** (socio/libro/recurso inexistente).
-- `ReglaNegocioException` → **400** (regla violada: balance insuficiente, horario ocupado, etc.).
+- `ResourceNotFoundException` → **404** (partida/usuario/recurso inexistente).
+- `BusinessRuleException` → **400** (regla violada: no es tu turno, partida ya iniciada, tirada ilegal, etc.).
+- `InvalidCredentialsException` → **401** (login inválido). Ver `05-security.md`.
+- `ForbiddenAccessException` → **403** (autenticado pero el recurso es de otro usuario — ownership). Ver `05-security.md`.
 
-> Algunos enunciados piden 400 incluso para "no existe" (ej. un mensaje como `"Socio o Libro no existen"` exigido como 400). **El enunciado manda sobre el código.** Leer el mensaje y código exactos y respetarlos al pie de la letra — el texto del mensaje suele evaluarse.
+> Algunos enunciados piden 400 incluso para "no existe" (ej. un mensaje como `"Member o Book no existen"` exigido como 400). **El enunciado manda sobre el código.** Leer el mensaje y código exactos y respetarlos al pie de la letra — el texto del mensaje suele evaluarse.
 
 ---
 
@@ -68,14 +70,24 @@ public class GlobalExceptionHandler {
         return build(HttpStatus.BAD_REQUEST, msg);
     }
 
-    @ExceptionHandler(ReglaNegocioException.class)
-    public ResponseEntity<ApiError> handleNegocio(ReglaNegocioException ex) {
+    @ExceptionHandler(BusinessRuleException.class)
+    public ResponseEntity<ApiError> handleNegocio(BusinessRuleException ex) {
         return build(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler(RecursoNoEncontradoException.class)
-    public ResponseEntity<ApiError> handleNotFound(RecursoNoEncontradoException ex) {
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ApiError> handleNotFound(ResourceNotFoundException ex) {
         return build(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)   // login inválido → 401
+    public ResponseEntity<ApiError> handleCreds(InvalidCredentialsException ex) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenAccessException.class)          // recurso ajeno → 403
+    public ResponseEntity<ApiError> handleForbidden(ForbiddenAccessException ex) {
+        return build(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)  // red de seguridad — SOLO lo no previsto
@@ -110,7 +122,7 @@ Produce:
 ## Anti-patrón que causa 5XX por accidente
 
 - Lanzar `RuntimeException` genérica sin handler específico → cae en el `handleGeneric` → **500**. Por eso toda regla de negocio usa una excepción de dominio **con su `@ExceptionHandler`**.
-- `findById().get()` sin `orElseThrow` → `NoSuchElementException` → **500**. Siempre `orElseThrow(() -> new RecursoNoEncontradoException(...))`.
+- `findById().get()` sin `orElseThrow` → `NoSuchElementException` → **500**. Siempre `orElseThrow(() -> new ResourceNotFoundException(...))`.
 - No poner `@Valid` → las anotaciones del DTO no se ejecutan y el error aparece más abajo como 500.
 
 ---

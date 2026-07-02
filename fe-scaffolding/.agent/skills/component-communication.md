@@ -109,6 +109,7 @@ export class LibrosDisponiblesComponent {
 ```ts
 // hijo: alta-prestamo
 export class AltaPrestamoComponent implements OnChanges {
+  private cdr = inject(ChangeDetectorRef);
   @Input() prestamoSeleccionado?: Prestamo;
   @Output() guardado = new EventEmitter<void>();
 
@@ -118,7 +119,7 @@ export class AltaPrestamoComponent implements OnChanges {
   onSubmit() {
     this.svc.registrar(this.dto).subscribe({
       next: () => this.guardado.emit(),     // avisa al padre → redirige
-      error: (e) => this.error = e.message,
+      error: (e) => { this.error = e.message; this.cdr.markForCheck(); },  // zoneless — ver rules/02-components-comm.md
     });
   }
 }

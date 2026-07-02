@@ -88,23 +88,81 @@ Angular v20 ofrece `input()`/`output()` como funciones (signal-based), pero **en
 > ⚠️ **Decisión de la cátedra:** aunque el material teórico menciona signals, en esta materia **no se usan**. El estado
 > reactivo se maneja con **Observables y RxJS**. No usar `signal()`, `computed()`, `effect()` ni señales en templates (`valor()`).
 
+### ⚠️ Gotcha crítico: este scaffolding es Angular ZONELESS (sin zone.js)
+
+Angular v21 **no incluye `zone.js`** por defecto (`package.json`/`angular.json` de este scaffolding no lo tienen). Esto
+cambia una asunción básica de la teoría de la cátedra: **mutar una propiedad del componente dentro de un `subscribe()`
+NO dispara un re-render automático.** Con zone.js (versiones viejas de Angular), cualquier callback asíncrono
+"parcheado" disparaba `ChangeDetection` solo; sin zone.js, Angular solo re-renderiza ante señales, `async` pipe, o un
+disparo manual.
+
+**Síntoma real** (visto en un examen): al iniciar la partida, la pantalla se quedaba en "cargando" para siempre — el
+dato llegaba (confirmado por `console.log` en el `next`), la propiedad se actualizaba, pero la vista nunca lo reflejaba.
+
+**Dos soluciones válidas — elegir según el caso:**
+
+**A) Preferida para listados/lecturas simples — `async` pipe (Opción B abajo).** El `async` pipe maneja la suscripción
+Y la notificación de cambios internamente, **funciona correctamente en zoneless sin nada extra**. Es la razón por la
+que esta opción es la primera elección cuando el dato no necesita lógica adicional en el callback.
+
+**B) Cuando hace falta lógica en el callback** (mutaciones, flujos de turno, redirección condicional, varios
+`subscribe` en cadena — el caso típico del loop de un juego): inyectar `ChangeDetectorRef` y llamar
+`markForCheck()` (o `detectChanges()` si necesitás el render inmediato y sincrónico) **después de cada mutación de
+estado dentro de un callback de `subscribe`**.
+
+```ts
+export class GameBoardComponent implements OnInit {
+  private gameService = inject(GameService);
+  private cdr = inject(ChangeDetectorRef);
+
+  game: Game | null = null;
+  uiState: 'loading' | 'ready' | 'error' = 'loading';
+
+  ngOnInit() {
+    this.gameService.getGame(this.gameId).subscribe({
+      next: (game) => {
+        this.game = game;               // muta estado del componente
+        this.uiState = 'ready';
+        this.cdr.markForCheck();        // ⚠️ sin esto, la vista se queda en 'loading' (zoneless)
+      },
+      error: () => {
+        this.uiState = 'error';
+        this.cdr.markForCheck();        // también en la rama de error
+      },
+    });
+  }
+}
+```
+
+> Regla práctica: **todo `subscribe()` que mute una propiedad leída en el template termina con `cdr.markForCheck()`**
+> en cada rama (`next` y `error`). Si el componente encadena varios `subscribe` (p. ej. jugar turno → resolver un
+> segundo paso → volver a jugar), cada callback que toca el estado necesita su propio `markForCheck()`. Olvidarlo en
+> **una sola rama** dejará esa transición específica congelada en pantalla, aunque el resto del flujo funcione — por
+> eso el bug es difícil de encontrar: "a veces" funciona.
+>
+> `markForCheck()` vs `detectChanges()`: `markForCheck()` programa la próxima detección de cambios (más barato, uso
+> por defecto); `detectChanges()` la ejecuta ya mismo de forma sincrónica (útil si necesitás que el DOM esté
+> actualizado inmediatamente después, p. ej. para medir un elemento).
+
 Para datos que el template debe mostrar, dos opciones — ambas con Observables:
 
-**Opción A — propiedad + `subscribe()` en `ngOnInit`** (la que muestran los enunciados):
+**Opción A — propiedad + `subscribe()` en `ngOnInit`** (la que muestran los enunciados; **necesita `markForCheck()`
+en zoneless — ver gotcha arriba**):
 ```ts
 export class GrillaPrestamosComponent implements OnInit {
   prestamos: Prestamo[] = [];
   cargando = false;
   error = '';
   private svc = inject(PrestamoService);
+  private cdr = inject(ChangeDetectorRef);
 
   ngOnInit() { this.cargar(); }
 
   cargar() {
     this.cargando = true;
     this.svc.getPrestamos().subscribe({
-      next: (p) => { this.prestamos = p; this.cargando = false; },
-      error: () => { this.error = 'No se pudieron cargar'; this.cargando = false; },
+      next: (p) => { this.prestamos = p; this.cargando = false; this.cdr.markForCheck(); },
+      error: () => { this.error = 'No se pudieron cargar'; this.cargando = false; this.cdr.markForCheck(); },
     });
   }
 }
@@ -122,8 +180,9 @@ prestamos$ = this.svc.getPrestamos();   // Observable<Prestamo[]>
 @for (p of prestamos$ | async; track p.id) { <tr>{{ p.id }}</tr> }
 ```
 
-El `async` pipe se suscribe y desuscribe solo. Preferilo para mostrar listas; usá `subscribe()` manual cuando además
-necesitás manejar éxito/error de una mutación o reaccionar con lógica.
+El `async` pipe se suscribe y desuscribe solo, **y dispara la detección de cambios correctamente incluso en zoneless**.
+Preferilo para mostrar listas; usá `subscribe()` manual (+ `markForCheck()`) cuando además necesitás manejar
+éxito/error de una mutación o reaccionar con lógica.
 
 > Nota: las propiedades del componente son campos normales (`prestamos: Prestamo[] = []`). El template las lee directo
 > (`prestamos`, no `prestamos()`), porque NO son signals.
@@ -186,3 +245,4 @@ ngOnChanges(changes: SimpleChanges) {
 - [ ] Control flow `@if`/`@for` (con `track`) / `@switch`
 - [ ] Carga de datos en `ngOnInit`, no en constructor
 - [ ] `ngOnChanges` para reaccionar a `@Input` que cambia (prellenado de form)
+- [ ] **Todo `subscribe()` que mute estado del template llama `cdr.markForCheck()` en CADA rama (`next` y `error`)** — este scaffolding es zoneless; sin esto la vista queda congelada (ver gotcha en la sección de Observables)

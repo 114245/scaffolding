@@ -1,0 +1,49 @@
+<div class="min-h-screen flex items-center justify-center bg-gray-100">
+  <form
+    [formGroup]="form"
+    (ngSubmit)="onSubmit()"
+    class="bg-white p-8 rounded-xl shadow-md w-full max-w-sm space-y-4"
+  >
+    <h1 class="text-2xl font-bold text-gray-800">Iniciar sesión</h1>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700">Usuario</label>
+      <input
+        type="text"
+        formControlName="username"
+        class="mt-1 w-full border border-gray-300 rounded px-3 py-2"
+      />
+      @if (form.get('username')?.invalid && form.get('username')?.touched) {
+        <span class="text-red-600 text-sm">Requerido</span>
+      }
+    </div>
+
+    <div>
+      <label class="block text-sm font-medium text-gray-700">Contraseña</label>
+      <input
+        type="password"
+        formControlName="password"
+        class="mt-1 w-full border border-gray-300 rounded px-3 py-2"
+      />
+      @if (form.get('password')?.invalid && form.get('password')?.touched) {
+        <span class="text-red-600 text-sm">Requerido</span>
+      }
+    </div>
+
+    @if (error) {
+      <p class="text-red-600 text-sm">{{ error }}</p>
+    }
+
+    <button
+      type="submit"
+      [disabled]="form.invalid || loading"
+      class="w-full bg-blue-600 text-white py-2 rounded disabled:opacity-50"
+    >
+      {{ loading ? 'Ingresando…' : 'Ingresar' }}
+    </button>
+
+    <p class="text-sm text-center text-gray-600">
+      ¿No tenés cuenta? <a routerLink="/registro" class="text-blue-600">Registrate</a>
+    </p>
+  </form>
+</div>

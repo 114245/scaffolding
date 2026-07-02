@@ -5,21 +5,28 @@ description: "Flujo paso a paso para resolver el frontend de un examen en Angula
 
 # skills/angular-exam-workflow.md — Flujo de resolución frontend Angular v20
 
-Workflow que el agente ejecuta ante el frontend de un examen. Aplica las reglas de `angular/rules/00..04`.
+Workflow que el agente ejecuta ante el frontend de un examen. Aplica las reglas de `angular/rules/00..05`.
 Asume que el backend ya existe (o se hace en paralelo) y expone los endpoints del enunciado.
+
+> **¿Es un juego con login?** El recuperatorio consume un backend de **juego con autenticación**. La **auth ya viene
+> implementada en el scaffolding** (login/registro/guard/interceptor — ver `rules/05-auth-session.md`): partís de una
+> app que ya loguea. Este workflow se enfoca en la **UI del juego** (`game-ui.md`), reusando el guard para proteger
+> las rutas nuevas.
 
 ---
 
-## Paso 0 — Extraer requisitos del enunciado
+## Paso 0 — Entender los requisitos y armar el plan
 
-Listar (en taquigrafía, como en el backend — ver `skills/exam-intake.md`):
+**El usuario transcribe los requisitos** del enunciado y se los pasa al agente. El agente los **traduce a un plan**,
+pregunta lo ambiguo (ver nota al final del paso) y confirma con el usuario antes de codificar. Reconstruir:
 
-- **Rutas** exactas (`/prestamos`, `/alta-prestamo`, `/:id`...) y qué componente/página va en cada una.
+- **Rutas** exactas y qué componente/página va en cada una (las privadas van con `authGuard`, ya disponible).
 - **Componentes** pedidos y su jerarquía (quién es padre, quién hijo).
 - **Comunicación** requerida: qué dato pasa por `@Input`, qué evento por `@Output`. Los enunciados lo dicen explícito y lo evalúan fuerte.
 - **Tipo de form**: ¿template-driven (lo piden casi siempre) o reactive? Ver `rules/03`.
-- **Endpoints** que consume y su forma JSON (para tipar modelos).
-- **Tabla de puntos** para priorizar. El bloque de comunicación `@Input`/`@Output` y la lógica del form suelen concentrar el puntaje.
+- **Endpoints** que consume y su forma JSON (para tipar modelos). El token lo agrega el `authInterceptor` (ya presente).
+- **Juego** (si aplica): pantallas de crear/listar partida y de jugar (tablero, estado, acción). Ver `game-ui.md`.
+- **Tabla de puntos** para priorizar. Comunicación `@Input`/`@Output`, forms, y el flujo jugable end-to-end concentran puntaje.
 
 > Preguntar antes de inventar: si no está claro qué dato cruza por `@Input`/`@Output`, o si el form es TD vs reactive, preguntar — es lo que más se penaliza si se hace mal.
 
@@ -55,6 +62,12 @@ Ver `rules/00`.
 
 ---
 
+## Paso 2.5 — Auth (ya implementada) (`rules/05`)
+
+La auth **ya viene en el scaffolding**: `AuthService`, `authInterceptor` (registrado en `app.config.ts`), `authGuard`
+y las pantallas de login/registro. Acá solo se: proteger las rutas nuevas del juego con `authGuard`, y confirmar que
+`environment.apiUrl` apunta al backend. No hay que reimplementar login. Ver `rules/05-auth-session.md`.
+
 ## Paso 3 — Servicios (`rules/01`)
 
 Un service por recurso (`PrestamoService`, `SocioService`...) o uno agrupado si el enunciado lo estructura así.
@@ -85,6 +98,12 @@ De afuera hacia adentro o de adentro hacia afuera, pero compilando a cada paso:
 
 ---
 
+## Paso 5.5 — UI del juego (`game-ui.md`)
+
+Pantallas de crear/listar partida y de jugar: renderizar tablero + estado (jugadores, vidas, turno) desde la respuesta
+del backend, disparar acciones (tirar/jugar) y reemplazar el estado con la partida actualizada. Mostrar estados del
+sistema (cargando, error, resultado, fin de partida). El front NO reimplementa las reglas: muestra lo que devuelve la API.
+
 ## Paso 6 — Integración y estilos (`rules/04`)
 
 - Estrategia snake/camel (interceptor o nombres alineados).
@@ -111,5 +130,11 @@ De afuera hacia adentro o de adentro hacia afuera, pero compilando a cada paso:
 **Integración (`rules/04`)**
 - [ ] snake/camel resuelto; error manejado en cada mutación; CORS ok; Tailwind si se pide
 
+**Auth (`rules/05`)** — ya implementada en el scaffolding
+- [ ] Rutas nuevas del juego protegidas con `authGuard`; `environment.apiUrl` apunta al backend
+
+**Juego (`game-ui.md`)** — si aplica
+- [ ] Crear/listar/jugar partida; tablero y estado desde la API; acciones reflejan el nuevo estado; estados del sistema visibles
+
 **Build**
-- [ ] `ng build` sin errores; `ng serve` + backend → flujo completo funciona en el navegador
+- [ ] `ng build` sin errores; `ng serve` + backend → flujo jugable completo funciona en el navegador

@@ -15,7 +15,7 @@ Preguntas para elegir la anotación:
 
 **¿La relación lleva datos propios?** (fecha, cantidad, monto, rol)
 → No es `@ManyToOne` directo: es una **entidad intermedia** con sus dos `@ManyToOne` + los campos extra.
-Ej.: si "un socio toma prestado un libro en una fecha y lo devuelve en otra", el préstamo es una entidad: `Prestamo { @ManyToOne Socio; @ManyToOne Libro; LocalDate fechaPrestamo; LocalDate fechaDevolucion; }`.
+Ej.: si "un socio toma prestado un libro en una fecha y lo devuelve en otra", el préstamo es una entidad: `Loan { @ManyToOne Member; @ManyToOne Book; LocalDate loanDate; LocalDate fechaDevolucion; }`.
 *(Decisión de modelo: ¿el enunciado quiere guardar el historial de cada préstamo, o solo el estado actual del libro? Si solo importa el estado actual, alcanza con un campo en la entidad; si importa el historial, necesitás la entidad intermedia. Leerlo cambia todo el modelo.)*
 
 **¿Es 1-a-muchos con ciclo de vida dependiente?** (ítems de un pedido, capítulos de un libro)
@@ -36,36 +36,36 @@ Cuando una operación modifica más de una entidad y todas deben persistir o nin
 
 ```java
 @Transactional
-public PrestamoResponseDTO registrar(PrestamoRequestDTO dto) {
+public LoanResponseDTO create(LoanRequestDTO dto) {
     // 1. Cargar y validar existencia (404 si no están)
-    Socio socio = socioRepository.findById(dto.getSocioId())
-            .orElseThrow(() -> new RecursoNoEncontradoException("Socio no existe"));
-    Libro libro = libroRepository.findById(dto.getLibroId())
-            .orElseThrow(() -> new RecursoNoEncontradoException("Libro no existe"));
+    Member member = memberRepository.findById(dto.getMemberId())
+            .orElseThrow(() -> new ResourceNotFoundException("El socio no existe"));
+    Book book = bookRepository.findById(dto.getBookId())
+            .orElseThrow(() -> new ResourceNotFoundException("El libro no existe"));
 
     // 2. Validar reglas de negocio EN ORDEN (todas 4XX)
-    if (!"DISPONIBLE".equals(libro.getStatus()))
-        throw new ReglaNegocioException("El libro no está disponible");
-    if (socio.getPrestamosActivos() >= MAX_PRESTAMOS_POR_SOCIO)
-        throw new ReglaNegocioException("El socio alcanzó el máximo de préstamos activos");
-    if (!socio.isActivo())
-        throw new ReglaNegocioException("El socio no está habilitado");
+    if (!"AVAILABLE".equals(book.getStatus()))
+        throw new BusinessRuleException("El libro no está disponible");
+    if (member.getActiveLoans() >= MAX_LOANS_PER_MEMBER)
+        throw new BusinessRuleException("El socio alcanzó el máximo de préstamos activos");
+    if (!member.isActive())
+        throw new BusinessRuleException("El socio no está habilitado");
 
     // 3. Aplicar efectos (atómico gracias a @Transactional)
-    libro.setStatus("PRESTADO");
-    socio.setPrestamosActivos(socio.getPrestamosActivos() + 1);
+    book.setStatus("BORROWED");
+    member.setActiveLoans(member.getActiveLoans() + 1);
 
-    Prestamo prestamo = Prestamo.builder()
-            .socio(socio).libro(libro)
-            .fechaPrestamo(dto.getFechaPrestamo())
-            .status("ACTIVO")
+    Loan loan = Loan.builder()
+            .member(member).book(book)
+            .loanDate(dto.getLoanDate())
+            .status("ACTIVE")
             .build();
 
-    libroRepository.save(libro);
-    socioRepository.save(socio);
-    Prestamo guardado = prestamoRepository.save(prestamo);
+    bookRepository.save(book);
+    memberRepository.save(member);
+    Loan saved = loanRepository.save(loan);
 
-    return modelMapper.map(guardado, PrestamoResponseDTO.class);
+    return modelMapper.map(saved, LoanResponseDTO.class);
 }
 ```
 
@@ -79,16 +79,16 @@ Reglas tipo "máximo N por día", "máximo M por socio", "un cupo por franja hor
 
 ```java
 // "máximo 100 préstamos activos en toda la biblioteca"
-long activos = prestamoRepository.countByStatus("ACTIVO");
-if (activos >= 100) throw new ReglaNegocioException("...");
+long activos = loanRepository.countByStatus("ACTIVO");
+if (activos >= 100) throw new BusinessRuleException("...");
 
 // "cada socio: máximo 3 préstamos activos"
-long delSocio = prestamoRepository.countBySocioIdAndStatus(socioId, "ACTIVO");
-if (delSocio >= 3) throw new ReglaNegocioException("...");
+long delMember = loanRepository.countByMemberIdAndStatus(memberId, "ACTIVO");
+if (delMember >= 3) throw new BusinessRuleException("...");
 
 // "un mismo libro no puede estar prestado dos veces"
-if (prestamoRepository.existsByLibroIdAndStatus(libroId, "ACTIVO"))
-    throw new ReglaNegocioException("...");
+if (loanRepository.existsByBookIdAndStatus(bookId, "ACTIVO"))
+    throw new BusinessRuleException("...");
 ```
 
 Generar franjas / slots a intervalos fijos (patrón útil cuando hay que crear cupos cada X minutos en un rango, ej. de 07:00 a 10:45 inclusive):

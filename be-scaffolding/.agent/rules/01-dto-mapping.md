@@ -21,11 +21,11 @@ Estas reglas son **no negociables**.
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PrestamoRequestDTO {
-    @NotNull private Long socioId;
-    @NotNull private Long libroId;
-    @NotNull private LocalDate fechaPrestamo;
-    private String observaciones;
+public class LoanRequestDTO {
+    @NotNull private Long memberId;
+    @NotNull private Long bookId;
+    @NotNull private LocalDate loanDate;
+    private String notes;
 }
 ```
 
@@ -35,27 +35,27 @@ public class PrestamoRequestDTO {
 
 El enunciado decide cómo viajan los nombres por la API. Java usa camelCase; varios enunciados exigen **snake_case en el JSON** (`fecha_prestamo`, `socio_id`, `nombre_completo`, `precio_total`).
 
-**Esto NO lo resuelve ModelMapper.** ModelMapper mapea campo Java ↔ campo Java. La forma del JSON la decide Jackson. Dos formas válidas:
+**Esto NO lo resuelve ModelMapper.** ModelMapper mapea campo Java ↔ campo Java. La forma del JSON la decide Jackson. Una forma válida:
 
-**A) Por campo, con `@JsonProperty` (preciso, recomendado cuando solo algunos campos difieren):**
+**Por campo, con `@JsonProperty` (preciso, recomendado cuando solo algunos campos difieren):**
+
 ```java
-public class PedidoRequestDTO {
-    @JsonProperty("fecha_pedido")  private LocalDateTime fechaPedido;
-    @JsonProperty("fecha_entrega") private LocalDateTime fechaEntrega;
-    @JsonProperty("precio_total")  private BigDecimal precioTotal;
+public class OrderRequestDTO {
+    @JsonProperty("fecha_pedido")  private LocalDateTime orderDate;      // campo Java en inglés
+    @JsonProperty("fecha_entrega") private LocalDateTime deliveryDate;   // JSON en el idioma del enunciado
+    @JsonProperty("precio_total")  private BigDecimal totalPrice;
 }
 ```
 
-**B) Toda la clase en snake_case, con `@JsonNaming`:**
-```java
-@JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
-public class PedidoRequestDTO {
-    private LocalDateTime fechaPedido; // ←→ "fecha_pedido" en el JSON
-    private BigDecimal precioTotal;    // ←→ "precio_total"
-}
-```
+> ⚠️ Regla de decisión: si el enunciado muestra un JSON de ejemplo con `snake_case`, los **campos Java siguen en camelCase** y se traduce con `@JsonProperty`. Nunca nombrar el campo Java `nombre_completo`.
 
-> ⚠️ Regla de decisión: si el enunciado muestra un JSON de ejemplo con `snake_case`, los **campos Java siguen en camelCase** y se traduce con `@JsonProperty`/`@JsonNaming`. Nunca nombrar el campo Java `nombre_completo`.
+> ⚠️ **No usar `@JsonNaming`/`SnakeCaseStrategy` por clase, ni "por las dudas".** Solo `@JsonProperty` campo por campo,
+> y **solo si el enunciado pide snake_case explícitamente**. Motivo (caso real de un examen): un `@JsonNaming` puesto
+> preventivamente entró en conflicto con el `ObjectMapper` global registrado en `MappersConfig` (que no tenía
+> `SnakeCaseStrategy`) — el JSON que realmente viajaba terminó siendo camelCase pese a la anotación, y el frontend,
+> que sí esperaba snake_case, quedó con campos `undefined` de forma silenciosa (sin error 4xx/5xx, sin excepción:
+> simplemente el campo no llegaba). Costó horas de debugging porque nadie sospechaba de la anotación puesta "por
+> completitud". Si el DTO no tiene un requisito explícito de casing en el enunciado, **no tocar el casing del wire.**
 
 ---
 
@@ -76,30 +76,32 @@ public class ModelMapperConfig {
 ```
 
 Uso en el service:
+
 ```java
-Prestamo entity = modelMapper.map(dto, Prestamo.class);
-PrestamoResponseDTO out = modelMapper.map(entity, PrestamoResponseDTO.class);
+Loan entity = modelMapper.map(dto, Loan.class);
+LoanResponseDTO out = modelMapper.map(entity, LoanResponseDTO.class);
 ```
 
 **Cuándo NO confiar en ModelMapper y mapear a mano:**
-- Cuando el DTO trae `socioId` (Long) pero la entidad necesita un `Socio` (objeto): ModelMapper no sabe ir a la BD a buscarlo. El service hace `socioRepository.findById(dto.getSocioId())` y lo setea explícitamente.
+
+- Cuando el DTO trae `memberId` (Long) pero la entidad necesita un `Member` (objeto): ModelMapper no sabe ir a la BD a buscarlo. El service hace `memberRepository.findById(dto.getMemberId())` y lo setea explícitamente.
 - Relaciones anidadas o cálculos. Ante la duda, mapeo manual explícito: es más largo pero no falla silenciosamente.
 
 ```java
 // Request trae IDs → el service resuelve las entidades reales
-Socio socio = socioRepository.findById(dto.getSocioId())
-        .orElseThrow(() -> new RecursoNoEncontradoException("Socio no existe"));
-Libro libro = libroRepository.findById(dto.getLibroId())
-        .orElseThrow(() -> new RecursoNoEncontradoException("Libro no existe"));
-prestamo.setSocio(socio);
-prestamo.setLibro(libro);
+Member member = memberRepository.findById(dto.getMemberId())
+        .orElseThrow(() -> new ResourceNotFoundException("El socio no existe"));
+Book book = bookRepository.findById(dto.getBookId())
+        .orElseThrow(() -> new ResourceNotFoundException("El libro no existe"));
+loan.setMember(member);
+loan.setBook(book);
 ```
 
 ---
 
 ## Checklist DTO
 
-- [ ] Ningún campo Java se llama en snake_case; la traducción va por `@JsonProperty`/`@JsonNaming`
+- [ ] Ningún campo Java se llama en snake_case; la traducción va por `@JsonProperty` (nunca `@JsonNaming` — ver nota abajo)
 - [ ] El JSON producido coincide carácter por carácter con el ejemplo del enunciado
 - [ ] Request y response son DTOs separados si su forma difiere
 - [ ] Los IDs del request se resuelven a entidades en el service (no se confía en ModelMapper para eso)

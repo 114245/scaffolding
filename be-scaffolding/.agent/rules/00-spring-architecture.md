@@ -10,6 +10,19 @@ Estas reglas son **no negociables**. El agente debe detectarlas en su propio out
 
 ---
 
+## Idioma del código — identificadores en INGLÉS
+
+Todo el **código del backend se escribe en inglés**: nombres de clases, interfaces, métodos, campos, variables,
+paquetes y enums (`Game`, `Player`, `Board`, `Die`, `Cell`, `ZoneType`, `GameState`, `PlayerService`, `roll()`,
+`applyTurn()`). Es la convención de la cátedra (su repo de patrones usa inglés) y lo que se espera evaluar.
+
+**Excepción — contenido de cara al usuario**: los **mensajes de error** que vuelven al frontend y, si el enunciado
+lo pide así, los **nombres de campos JSON**, van en el idioma del enunciado (español). Es decir: `getMessage()` puede
+devolver `"No es tu turno"`, pero la clase se llama `TurnService` y el método `playTurn()`. Los comentarios pueden ir
+en español. Nunca un identificador Java en español (`Partida`, `Jugador`, `BusinessRuleException`).
+
+---
+
 ## Arquitectura por capas
 
 Toda funcionalidad atraviesa exactamente estas capas, en este orden:
@@ -24,13 +37,19 @@ Paquetes esperados (uno por capa, no por feature salvo que el enunciado lo pida)
 ```
 com.<grupo>.<app>
 ├── controller      // @RestController — recibe/devuelve DTOs
-├── service         // @Service — lógica de negocio, mapea DTO↔Entity
+├── service         // @Service — orquesta: carga, valida, aplica dominio, persiste
+├── domain / model  // POJOs del JUEGO: Board, Player, Die, Game, estrategias, enums (identificadores en inglés)
 ├── repository      // interfaces JpaRepository<Entity, Long>
-├── entity          // @Entity JPA
-├── dto             // request/response DTOs
+├── entity          // @Entity JPA (persiste el estado del juego)
+├── dto             // request/response DTOs (nunca exponen entidades/passwords)
 ├── exception       // excepciones de dominio + GlobalExceptionHandler
+├── security        // SecurityConfig, JwtService, JwtAuthFilter (ver 05-security.md)
 └── config          // ModelMapper, CORS, beans
 ```
+
+> **Juego ≠ CRUD.** En un examen de juego, la lógica central (tablero, dados, turnos, vidas, victoria, desempate) vive
+> en `domain/` como POJOs testeables, no en el service ni el controller. El service la orquesta y la persiste. Ver
+> `skills/game-engine-modeling.md` y `rules/06-design-patterns.md`.
 
 ---
 
@@ -57,9 +76,9 @@ Response JSON ◄─ Controller(DTO)        ◄─ Service(Entity→DTO)        
 ```java
 @Service
 @RequiredArgsConstructor
-public class PrestamoService {
-    private final PrestamoRepository prestamoRepository;
-    private final SocioRepository socioRepository;
+public class LoanService {
+    private final LoanRepository prestamoRepository;
+    private final MemberRepository socioRepository;
     private final ModelMapper modelMapper;
     // constructor generado por Lombok → inyección automática
 }
@@ -72,7 +91,8 @@ public class PrestamoService {
 - **Respetar al pie de la letra** rutas, métodos HTTP, nombres de campos y formato JSON del enunciado. Cambiar el contrato invalida puntos.
 - Rutas versionadas tal como las pida el enunciado (ej. `/api/v1/prestamos`).
 - Si el enunciado muestra un JSON de ejemplo, ese JSON es la fuente de verdad para los nombres de campo (snake_case vs camelCase) y la forma anidada. Ver `01-dto-mapping.md`.
-- Códigos HTTP: 200/201 éxito, 400 validación/regla de negocio, 404 recurso inexistente, 500 solo errores no controlados. Ver `03-error-handling.md`.
+- Códigos HTTP: 200/201 éxito, 400 validación/regla de negocio, **401 sin/mal token, 403 recurso ajeno**, 404 recurso inexistente, 500 solo errores no controlados. Ver `03-error-handling.md` y `05-security.md`.
+- **La identidad del actor sale del token, no del body.** El controller nunca decide permisos con un `usuarioId` del request. Ver `05-security.md`.
 
 ---
 

@@ -29,6 +29,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 })
 export class AltaPrestamoComponent {
   private fb = inject(FormBuilder);
+  private cdr = inject(ChangeDetectorRef);
 
   form = this.fb.group({
     socioId: [null as number | null, Validators.required],
@@ -41,7 +42,9 @@ export class AltaPrestamoComponent {
     if (this.form.invalid) { this.form.markAllAsTouched(); return; }
     this.svc.registrar(this.form.getRawValue()).subscribe({
       next: () => this.guardado.emit(),
-      error: (e) => this.error = e.message,
+      // ⚠️ zoneless: si el error se muestra en ESTE componente (no navega), agregar cdr.markForCheck() —
+      // ver rules/02-components-comm.md
+      error: (e) => { this.error = e.message; this.cdr.markForCheck(); },
     });
   }
 }
@@ -92,13 +95,14 @@ import { FormsModule } from '@angular/forms';
 
 @Component({ standalone: true, imports: [FormsModule], templateUrl: './alta-prestamo.component.html' })
 export class AltaPrestamoComponent {
+  private cdr = inject(ChangeDetectorRef);
   modelo = { socioId: null, libroId: null, fechaPrestamo: '', observaciones: '' };
 
   onSubmit(form: NgForm) {
     if (form.invalid) return;
     this.svc.registrar(this.modelo).subscribe({
       next: () => this.guardado.emit(),
-      error: (e) => this.error = e.message,
+      error: (e) => { this.error = e.message; this.cdr.markForCheck(); },   // zoneless — ver rules/02
     });
   }
 }

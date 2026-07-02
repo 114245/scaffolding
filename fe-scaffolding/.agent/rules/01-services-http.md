@@ -93,12 +93,13 @@ getPrestamos(filtro: FiltroPrestamos): Observable<Prestamo[]> {
 
 Los Observables son **lazy**: no pasa nada hasta `subscribe()` (o el `async` pipe lo suscribe por vos).
 
-**Opción A — `subscribe()` en el componente** (la que muestran los enunciados):
+**Opción A — `subscribe()` en el componente** (la que muestran los enunciados; **en este scaffolding zoneless hace
+falta `cdr.markForCheck()` en cada rama** — ver el gotcha completo en `rules/02-components-comm.md`):
 ```ts
 ngOnInit() {
   this.prestamoService.getPrestamos().subscribe({
-    next: (prestamos) => this.prestamos = prestamos,
-    error: (err) => this.error = 'No se pudieron cargar los préstamos',
+    next: (prestamos) => { this.prestamos = prestamos; this.cdr.markForCheck(); },
+    error: (err) => { this.error = 'No se pudieron cargar los préstamos'; this.cdr.markForCheck(); },
   });
 }
 ```

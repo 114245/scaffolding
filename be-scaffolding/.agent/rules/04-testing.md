@@ -1,42 +1,75 @@
 ---
-description: "Testing en Spring Boot: services con Mockito puro y controllers con @WebMvcTest/MockMvc, apuntando a cobertura >80%."
+description: "Testing en Spring Boot para examen de JUEGO: services con Mockito puro, controllers con @WebMvcTest, cobertura de LÍNEA mínima obligatoria medida con JaCoCo. Bajar el umbral o excluir clases con lógica = desaprobación directa."
 globs: "src/test/java/**/*.java"
 alwaysApply: true
 ---
 
-# rules/04-testing.md — Testing Spring Boot
+# rules/04-testing.md — Testing Spring Boot (cobertura obligatoria)
 
-Estas reglas son **no negociables**. Los enunciados exigen **al menos un test por funcionalidad principal, a nivel service Y controller**, con cobertura típica **>80%**. Sin tests, varios enunciados **no corrigen el examen**.
+Estas reglas son **no negociables**. La consigna exige una **cobertura mínima medida con JaCoCo** del 95%. Por debajo del mínimo **desaprueba directo**. **Bajar el umbral o
+excluir clases injustificadamente también desaprueba.** Sin tests, con tests que no compilan o con tests fallidos → **el
+examen no se corrige**.
+
+> Código en **inglés** (ver `00-spring-architecture.md`). Regla de oro: el número que se evalúa es el de **JaCoCo (línea,
+> sobre todas las clases)**, no una estimación. Correr `./mvnw clean test` y **mirar el reporte** antes de entregar.
+> La estrategia detallada (incluido `lombok.config`, la acción de mayor impacto) está en `skills/coverage-95.md`.
 
 ---
 
 ## Qué herramienta para qué capa
 
-| Capa | Anotaciones | Por qué |
-|---|---|---|
-| **Service** | `@ExtendWith(MockitoExtension.class)` + `@Mock` + `@InjectMocks` | Lógica de negocio aislada, sin contexto Spring → tests rápidos |
-| **Controller** | `@WebMvcTest(XController.class)` + `MockMvc` + `@MockBean` | Levanta solo la capa web, mockea el service → valida rutas, JSON, códigos HTTP |
-| **Repository** (si hace falta) | `@DataJpaTest` + `TestEntityManager` | Solo si el enunciado pide queries custom. Ver apéndice |
+| Capa                                                  | Anotaciones                                                       | Por qué                                                                                                          |
+| ----------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **Service / lógica de juego**                         | `@ExtendWith(MockitoExtension.class)` + `@Mock` + `@InjectMocks`  | Motor del juego aislado, sin contexto Spring → rápido y exhaustivo. Es donde vive la mayor parte de la cobertura |
+| **Dominio puro** (Board, Die, reglas, State/Strategy) | JUnit 5 plano, sin mocks                                          | Son POJOs con lógica → se testean instanciándolos directo. Altísimo ROI de cobertura                             |
+| **Controller**                                        | `@WebMvcTest(XController.class)` + `MockMvc` + `@MockitoBean`     | Levanta solo la capa web → valida rutas, JSON, códigos HTTP, y **seguridad**                                     |
+| **Seguridad**                                         | `@WebMvcTest` + `spring-security-test` (`@WithMockUser`, `jwt()`) | Verificar 401/403 en endpoints protegidos y ownership                                                            |
+| **Repository** (si hay query custom)                  | `@DataJpaTest` + `TestEntityManager`                              | Solo si el enunciado pide una query derivada no trivial                                                          |
 
-> Regla: **el service se testea con Mockito puro (sin `@SpringBootTest`)**. `@SpringBootTest` levanta todo el contexto y es lento; reservarlo para un eventual test de integración end-to-end si el enunciado lo pide explícitamente.
+> ⚠️ Este scaffolding es **Spring Boot 4**: el reemplazo del service en `@WebMvcTest` es `@MockitoBean`
+> (`org.springframework.test.context.bean.override.mockito.MockitoBean`), **no** el viejo `@MockBean` (removido).
 
-### Nota — teoría de la cátedra ↔ práctica de examen
+> El **dominio del juego** (clases con la lógica de tablero/dados/turnos/reglas/patrones) es oro para la cobertura:
+> son POJOs deterministas, se testean sin mocks, y concentran la lógica que el examen corrige. Testealo exhaustivo.
 
-La teoría de la materia presenta el toolkit de testing de Spring (`@SpringBootTest`, `@MockBean`, `@DataJpaTest`,
-`@WebMvcTest`, `@AutoConfigureMockMvc`, `TestEntityManager`, `TestRestTemplate`). Todo eso es correcto; acá se elige,
-de ese toolkit, lo más rápido y aislado para cada capa. No hay contradicción — es un subconjunto:
+---
 
-| Concepto de la cátedra | Cómo se aplica acá | Por qué |
-|---|---|---|
-| `@MockBean` | En el **controller** (`@WebMvcTest`), para mockear el service | `@MockBean` necesita contexto Spring; `@WebMvcTest` levanta solo la capa web |
-| Mock de dependencias en **service** | `@Mock`/`@InjectMocks` (Mockito puro), NO `@MockBean` | El service no necesita contexto Spring → test más rápido. `@MockBean` también funcionaría pero arrastra `@SpringBootTest` |
-| `@Autowired` (modos byType/constructor de la teoría) | En el **código de producción** se usa inyección por constructor (= modo `constructor`); en los **tests** `@Autowired` aparece sobre `MockMvc`/`ObjectMapper` dentro de `@WebMvcTest` | Constructor es el modo de autowiring que la propia teoría lista, y el único que permite `@InjectMocks` |
-| `@SpringBootTest` + `TestRestTemplate` | Solo si el enunciado pide integración end-to-end real | Caro; no hace falta para el split service/controller |
-| `@DataJpaTest` + `TestEntityManager` | Solo si hay query custom en el repository | Ver apéndice |
+## Test de dominio de juego — POJO puro (máximo ROI de cobertura)
 
-> Si en tu examen evalúan explícitamente el uso de `@MockBean` *también* en services, es válido: cambiá el service-test
-> a `@SpringBootTest` + `@MockBean`. Por defecto preferimos Mockito puro por velocidad, pero ambos estilos son correctos
-> y la cátedra los enseña a los dos.
+```java
+class BoardTest {
+    @Test
+    @DisplayName("a player landing on a TRAP zone loses one life")
+    void landing_onTrapZone_losesOneLife() {
+        // Arrange
+        Board board = new Board(30);                    // 30 cells
+        board.setZone(10, ZoneType.TRAP);
+        Player player = new Player("ana", 3);           // 3 initial lives
+
+        // Act
+        board.resolveLanding(player, 10);
+
+        // Assert
+        assertEquals(2, player.getLives());
+    }
+
+    @Test
+    @DisplayName("the player who reaches the last cell exactly wins")
+    void move_reachesEndExactly_marksWinner() {
+        // Arrange
+        Game game = GameFactory.create(List.of("ana", "beto"), 30);
+        // Act
+        game.applyRoll("ana", 30);
+        // Assert
+        assertEquals(GameState.FINISHED, game.getState());
+        assertEquals("ana", game.getWinner().getName());
+    }
+}
+```
+
+Reglas de dominio: para **cada regla del enunciado** (vidas, dados, zonas, turnos, victoria, desempate) hay **al menos
+un test que la ejerce por su valor correcto Y uno por el borde** (vida llega a 0, tirada que se pasa del final,
+empate). Estos tests cubren `if`/`switch`/`case` que de otro modo bajan la cobertura de branch.
 
 ---
 
@@ -44,158 +77,149 @@ de ese toolkit, lo más rápido y aislado para cada capa. No hay contradicción 
 
 ```java
 @ExtendWith(MockitoExtension.class)
-class PrestamoServiceTest {
+class GameServiceTest {
 
-    @Mock private PrestamoRepository prestamoRepository;
-    @Mock private SocioRepository socioRepository;
-    @Mock private LibroRepository libroRepository;
+    @Mock private GameRepository gameRepository;
+    @Mock private UserRepository userRepository;
     @Mock private ModelMapper modelMapper;
 
-    @InjectMocks private PrestamoService prestamoService;
+    @InjectMocks private GameService gameService;
 
     @Test
-    @DisplayName("registrar lanza ReglaNegocio si el socio ya tiene un préstamo activo")
-    void registrar_socioConPrestamoActivo_lanzaExcepcion() {
+    @DisplayName("playTurn throws ForbiddenAccess if the user does not own the game")
+    void playTurn_notOwner_throwsForbidden() {
         // Arrange
-        PrestamoRequestDTO dto = PrestamoRequestDTO.builder()
-                .socioId(1L).libroId(1L)
-                .fechaPrestamo(LocalDate.parse("2025-06-20"))
-                .build();
-        when(prestamoRepository.existsBySocioIdAndStatus(1L, "ACTIVO"))
-                .thenReturn(true);
+        Game game = new Game(); game.setId(1L);
+        game.setOwner(new User(2L, "otro", "HASH"));    // owner = user 2
+        when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
 
-        // Act + Assert
-        assertThrows(ReglaNegocioException.class,
-                () -> prestamoService.registrar(dto));
+        // Act + Assert  (user 99 tries to play)
+        assertThrows(ForbiddenAccessException.class,
+                () -> gameService.playTurn(1L, 99L));
     }
 
     @Test
-    @DisplayName("registrar persiste el préstamo cuando los datos son válidos")
-    void registrar_datosValidos_guardaPrestamo() {
+    @DisplayName("playTurn persists the new game state")
+    void playTurn_valid_persists() {
         // Arrange
-        PrestamoRequestDTO dto = PrestamoRequestDTO.builder()
-                .socioId(1L).libroId(1L)
-                .fechaPrestamo(LocalDate.parse("2025-06-20"))
-                .build();
-        when(prestamoRepository.existsBySocioIdAndStatus(anyLong(), anyString())).thenReturn(false);
-        when(socioRepository.findById(1L)).thenReturn(Optional.of(new Socio()));
-        when(libroRepository.findById(1L)).thenReturn(Optional.of(new Libro()));
-        when(prestamoRepository.save(any(Prestamo.class))).thenAnswer(i -> i.getArgument(0));
+        Game game = GameFactory.create(List.of("ana"), 30);
+        game.setId(1L); game.setOwner(new User(7L, "ana", "HASH"));
+        when(gameRepository.findById(1L)).thenReturn(Optional.of(game));
+        when(gameRepository.save(any(Game.class))).thenAnswer(i -> i.getArgument(0));
 
         // Act
-        PrestamoResponseDTO out = prestamoService.registrar(dto);
+        gameService.playTurn(1L, 7L);
 
-        // Assert
-        assertNotNull(out);
-        verify(prestamoRepository).save(any(Prestamo.class)); // la persistencia ES el comportamiento
+        // Assert — persisting IS the behavior
+        verify(gameRepository).save(any(Game.class));
     }
 }
 ```
 
 Reglas:
+
 - Patrón **AAA** con comentarios `// Arrange`, `// Act`, `// Assert`.
 - El bloque `Act` ejecuta el método bajo prueba **una sola vez**.
-- `verify()` solo cuando la interacción con el mock ES el comportamiento a probar.
-- Nombre del método: `metodo_escenario_resultado`.
+- `verify()` solo cuando la interacción con el mock ES el comportamiento (persistir el estado del juego lo es).
+- Nombre del método: `method_scenario_result`.
+- **Azar controlable**: nunca testear contra `new Random()` real. El dado se inyecta como interfaz (`Die`) y en el
+  test se usa un doble determinista (`() -> 4`) o `when(die.roll()).thenReturn(4)`. Ver `06-design-patterns.md`.
 
 ---
 
-## Test de Controller — @WebMvcTest + MockMvc
+## Test de Controller — @WebMvcTest + MockMvc (+ seguridad)
 
 ```java
-@WebMvcTest(PrestamoController.class)
-class PrestamoControllerTest {
+@WebMvcTest(GameController.class)
+@Import(GlobalExceptionHandler.class)
+class GameControllerTest {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private ObjectMapper objectMapper;
 
-    @MockBean private PrestamoService prestamoService;
+    @MockitoBean private GameService gameService;
 
     @Test
-    @DisplayName("POST /api/v1/prestamos devuelve 200 con préstamo válido")
-    void registrar_valido_devuelve200() throws Exception {
-        // Arrange
-        PrestamoResponseDTO resp = new PrestamoResponseDTO();
-        resp.setId(100L);
-        when(prestamoService.registrar(any())).thenReturn(resp);
-
-        String body = """
-            { "socio_id": 1, "libro_id": 2, "fecha_prestamo": "2025-06-20" }
-            """;
-
-        // Act + Assert
-        mockMvc.perform(post("/api/v1/prestamos")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(100));
+    @DisplayName("POST /api/v1/games without token returns 401")
+    void create_noAuth_returns401() throws Exception {
+        mockMvc.perform(post("/api/v1/games").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
-    @DisplayName("POST /api/v1/prestamos devuelve 400 si el service lanza ReglaNegocio")
-    void registrar_reglaViolada_devuelve400() throws Exception {
-        // Arrange
-        when(prestamoService.registrar(any()))
-                .thenThrow(new ReglaNegocioException("El socio ya tiene un préstamo activo"));
-        String body = "{ \"socio_id\": 1, \"libro_id\": 2, \"fecha_prestamo\": \"2025-06-20\" }";
-
-        // Act + Assert
-        mockMvc.perform(post("/api/v1/prestamos")
+    @WithMockUser(username = "ana")
+    @DisplayName("POST /api/v1/games authenticated returns 201")
+    void create_authenticated_returns201() throws Exception {
+        when(gameService.create(any(), any())).thenReturn(new GameResponseDTO());
+        mockMvc.perform(post("/api/v1/games").with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
-                .andExpect(status().isBadRequest());
+                        .content("{ \"players\": [\"ana\",\"beto\"] }"))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    @WithMockUser(username = "intruder")
+    @DisplayName("playing on someone else's game returns 403")
+    void play_otherUsersGame_returns403() throws Exception {
+        when(gameService.playTurn(anyLong(), any()))
+                .thenThrow(new ForbiddenAccessException("No sos dueño de esta partida"));
+        mockMvc.perform(post("/api/v1/games/1/roll").with(csrf()))
+                .andExpect(status().isForbidden());
     }
 }
 ```
 
-> ⚠️ `@WebMvcTest` **no** carga el `@RestControllerAdvice` por defecto en todas las versiones; si los tests de error dan 500 en vez de 400, importar el handler con `@Import(GlobalExceptionHandler.class)` en la clase de test.
+> ⚠️ `@WebMvcTest` no carga el `@RestControllerAdvice` en todas las versiones: importar el handler con
+> `@Import(GlobalExceptionHandler.class)`. Para probar seguridad hace falta `spring-security-test` en el pom.
+> Si un endpoint protegido no requiere token en el test, es que el `SecurityFilterChain` no se carga en `@WebMvcTest`;
+> importar la config de seguridad o usar `@WithMockUser`.
 
 ---
 
-## Cobertura — apuntar a >80%
+## Cobertura — línea, sobre TODAS las clases (obligatorio)
 
-Para llegar a >80% en service y controller, cubrir por cada método:
+El plugin de JaCoCo ya está en el `pom.xml`. Genera el reporte en `target/site/jacoco/index.html` al correr
+`./mvnw clean test`.
 
-| Tipo | Service | Controller |
-|---|---|---|
-| Happy path | resultado normal | 200/201 + JSON correcto |
-| Validación / regla | `assertThrows` por cada regla del enunciado | 400 por cada regla |
-| No encontrado | `assertThrows(RecursoNoEncontrado)` | 404 |
-| Filtros (GET) | un test por criterio de filtro | query param → status 200 |
+> **Los profesores miden cobertura de LÍNEA sobre la TOTALIDAD de las clases, sin exclusiones injustificadas** (dato
+> confirmado analizando un examen desaprobado por 73%). Por eso:
+>
+> - **El boilerplate de Lombok NO se excluye por paquete**: lo neutraliza `lombok.config` con
+>   `lombok.addLombokGeneratedAnnotation = true` (JaCoCo ignora lo `@Generated`). Ya viene en el scaffolding. Es la
+>   acción de **mayor impacto** (en el caso real subió la línea de 74.5% a 80.6% con una sola línea de config).
+> - El único `<exclude>` legítimo en JaCoCo es la clase `@SpringBootApplication` (`main`). **No** excluir `dto/`,
+>   `config/`, `model/` ni servicios: se ven como "exclusión injustificada" y con `lombok.config` casi no restan.
 
-Medir con JaCoCo (`mvn test` + plugin). El número que evalúan suele ser sobre las clases `XService` y `XController`.
+**Prohibido**: bajar el `<minimum>` del `jacoco:check` para "que pase", o excluir clases con lógica. Ambas cosas son
+desaprobación directa. Si no llegás al mínimo, se escriben más tests (empezando por los **servicios orquestadores**,
+que es donde el examen desaprobado perdía casi todo). Ver `skills/coverage-95.md`.
+
+Cubrir por cada método/rama:
+
+| Tipo                      | Dónde                          | Qué                                                  |
+| ------------------------- | ------------------------------ | ---------------------------------------------------- |
+| Happy path                | dominio + service + controller | resultado normal / 200-201 + JSON                    |
+| Cada rama (`if`/`switch`) | dominio + service              | un test por rama (zona, victoria, desempate, vida=0) |
+| Validación / regla        | service                        | `assertThrows` por cada regla                        |
+| Seguridad                 | controller                     | 401 sin token, 403 en recurso ajeno                  |
+| No encontrado             | service / controller           | `assertThrows` / 404                                 |
 
 ---
 
-## Apéndice — herramientas que la cátedra mencionó pero rara vez se necesitan
+## Apéndice — herramientas que rara vez se necesitan
 
-- `@DataJpaTest` + `TestEntityManager`: solo si el enunciado pide una **query custom** en el repository (`findBySocioIdAndFechaPrestamoBetween`, etc.). Levanta solo la capa JPA con H2.
-  ```java
-  @DataJpaTest
-  class PrestamoRepositoryTest {
-      @Autowired private TestEntityManager em;
-      @Autowired private PrestamoRepository repo;
-
-      @Test
-      void existsBySocioIdAndStatus_true() {
-          // Arrange — persistir con em.persist(...)
-          // Act — repo.existsBy...
-          // Assert
-      }
-  }
-  ```
-- `@SpringBootTest` + `TestRestTemplate`: test de integración end-to-end real (levanta el contexto completo + servidor). Caro; usar solo si el enunciado lo pide.
-- `@RunWith(SpringRunner.class)`: sintaxis **JUnit 4**. Con JUnit 5 (Spring Boot 3) se reemplaza por `@ExtendWith(SpringExtension.class)`, que ya viene implícito en `@WebMvcTest`/`@SpringBootTest`. No mezclar JUnit 4 y 5.
+- `@DataJpaTest` + `TestEntityManager`: solo si hay una **query custom** en el repository.
+- `@SpringBootTest` + `TestRestTemplate`: integración end-to-end real (caro). Solo si el enunciado lo pide.
+- `@RunWith(SpringRunner.class)` es JUnit 4; con Spring Boot 4 usar JUnit 5 (`@ExtendWith`). No mezclar.
 
 ---
 
 ## Checklist testing
 
-- [ ] Al menos un test de service y uno de controller por funcionalidad principal
-- [ ] Services con `@ExtendWith(MockitoExtension.class)`, sin `@SpringBootTest`
-- [ ] Controllers con `@WebMvcTest` + `MockMvc` + `@MockBean`
-- [ ] `@Import(GlobalExceptionHandler.class)` si los tests de error lo requieren
-- [ ] AAA con comentarios en cada test; `Act` ejecuta una sola vez
-- [ ] Happy path + reglas de negocio + 404 + filtros cubiertos
-- [ ] Cobertura estimada ≥ 80% en `XService` y `XController`
-- [ ] `mvn test` pasa en verde
+- [ ] `./mvnw clean test` verde (0 tests fallidos, todo compila)
+- [ ] JaCoCo **≥ mínimo del enunciado** (línea, sobre todas las clases) verificado en el reporte (no estimado)
+- [ ] `lombok.config` presente; excludes de JaCoCo = solo la clase main; umbral NO bajado
+- [ ] Dominio del juego cubierto rama por rama (vidas, dados, zonas, turnos, victoria, desempate + bordes)
+- [ ] Servicios orquestadores testeados (happy + reglas + 404 + 403 + `verify(save)`)
+- [ ] Controller con `@WebMvcTest`; 401 sin token y 403 en recurso ajeno probados
+- [ ] AAA con comentarios; `Act` ejecuta una sola vez; identificadores en inglés

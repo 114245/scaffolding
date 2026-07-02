@@ -1,6 +1,6 @@
 ---
-description: "Arquitectura Angular v20: standalone components, app.config, bootstrapApplication, estructura de carpetas y rutas."
-globs: "src/**/*.ts"
+description: 'Arquitectura Angular v20: standalone components, app.config, bootstrapApplication, estructura de carpetas y rutas.'
+globs: 'src/**/*.ts'
 alwaysApply: true
 ---
 
@@ -36,7 +36,7 @@ ng generate interface models/prestamo               # interfaz TS
 
 ## Base v20 — standalone por defecto, sin NgModule
 
-- **Standalone components** en todo. NO usar `NgModule` (`@NgModule`, `declarations`, `imports` de módulo) salvo que el enunciado lo exija explícitamente.
+- **Standalone components** en todo. NO usar `NgModule` (`@NgModule`, `declarations`, `imports` de módulo)
 - Cada componente declara sus propias dependencias en `imports: [...]` del `@Component`.
 - Bootstrap con `bootstrapApplication(AppComponent, appConfig)` en `main.ts`, no `platformBrowserDynamic().bootstrapModule(...)`.
 - Control flow nuevo: `@if`, `@for`, `@switch` (no `*ngIf`/`*ngFor`).
@@ -47,8 +47,7 @@ import { bootstrapApplication } from '@angular/platform-browser';
 import { AppComponent } from './app/app.component';
 import { appConfig } from './app/app.config';
 
-bootstrapApplication(AppComponent, appConfig)
-  .catch(err => console.error(err));
+bootstrapApplication(AppComponent, appConfig).catch((err) => console.error(err));
 ```
 
 ```ts
@@ -61,7 +60,7 @@ import { routes } from './app.routes';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideRouter(routes),
-    provideHttpClient(),            // habilita HttpClient (+ interceptors si hay)
+    provideHttpClient(), // habilita HttpClient (+ interceptors si hay)
   ],
 };
 ```
@@ -86,6 +85,7 @@ src/app/
 ```
 
 Modelos como **interfaces** (no clases) salvo que necesites lógica:
+
 ```ts
 export interface Prestamo {
   id: number;
@@ -110,7 +110,7 @@ export const routes: Routes = [
   { path: 'alta-prestamo', component: AltaPrestamoPageComponent },
   // detalle con parámetro:
   { path: 'libros/:id', component: LibroDetailComponent },
-  { path: '**', redirectTo: 'prestamos' },   // fallback
+  { path: '**', redirectTo: 'prestamos' }, // fallback
 ];
 ```
 

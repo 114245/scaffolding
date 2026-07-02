@@ -14,29 +14,29 @@ Estas reglas son **no negociables**.
 
 ```java
 @Entity
-@Table(name = "prestamos")
+@Table(name = "loans")
 @Getter @Setter
 @NoArgsConstructor @AllArgsConstructor
 @Builder
-public class Prestamo {
+public class Loan {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "socio_id")
-    private Socio socio;
+    @JoinColumn(name = "member_id")
+    private Member member;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "libro_id")
-    private Libro libro;
+    @JoinColumn(name = "book_id")
+    private Book book;
 
     @Column(nullable = false)
-    private LocalDate fechaPrestamo;
+    private LocalDate loanDate;
 
-    private LocalDate fechaDevolucion;
-    private String observaciones;
+    private LocalDate returnDate;
+    private String notes;
     private String status;
 }
 ```
@@ -75,24 +75,49 @@ Mapa rápido de decisión:
 | "el socio con el préstamo más reciente" (1 a 1 conceptual) | `@ManyToOne` o `@OneToOne` según cardinalidad real |
 | relación con datos extra (ej. fecha, cantidad) | entidad intermedia con dos `@ManyToOne` |
 
-Patrón bidireccional padre/hijo (ej. Pedido ↔ ItemPedido):
+Patrón bidireccional padre/hijo (ej. Order ↔ OrderItem):
 ```java
 // Padre
-@OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
-private List<ItemPedido> items = new ArrayList<>();
+@OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true)
+private List<OrderItem> items = new ArrayList<>();
 
 // Hijo (lado dueño de la FK)
 @ManyToOne(fetch = FetchType.LAZY)
-@JoinColumn(name = "pedido_id")
-private Pedido pedido;
+@JoinColumn(name = "order_id")
+private Order order;
 ```
 
 Reglas de relaciones:
 - El **lado dueño** es el que tiene `@JoinColumn` (la FK). El inverso usa `mappedBy`.
 - `fetch = LAZY` por defecto en `@ManyToOne` y `@OneToMany` para no traer todo el grafo. Cargar explícitamente lo que el response necesite (en el service, dentro de la transacción).
-- `cascade`/`orphanRemoval` solo cuando el ciclo de vida del hijo depende del padre (composición real, como ItemPedido dentro de Pedido).
+- `cascade`/`orphanRemoval` solo cuando el ciclo de vida del hijo depende del padre (composición real, como OrderItem dentro de Order).
 - Inicializar las colecciones (`= new ArrayList<>()`) para evitar NPE.
 - Cuidado con la **recursión en serialización**: si la relación es bidireccional y ambos lados se serializan, usar DTOs (preferido) o `@JsonManagedReference`/`@JsonIgnore`. Como el controller solo expone DTOs, esto normalmente no aparece — pero si serializás una entidad por error, explota acá.
+
+---
+
+## Persistir el estado del JUEGO (no memoria, no datos fijos)
+
+El examen desaprueba directo si el backend **no persiste las entidades del juego** o funciona con estructuras en
+memoria / datos simulados. El estado de la partida vive en la BD, no en un `static`, un `Map` de servicio ni un singleton.
+
+- La entidad `Game` guarda `state`, turno actual, dueño (`owner`), y sus jugadores/posiciones/vidas.
+- Los jugadores de una partida se persisten como `@OneToMany(cascade = ALL, orphanRemoval = true)` (composición: un
+  `Player` de una partida no existe sin ella). El tablero/casillas: `@OneToMany` si tienen estado por partida, o se
+  regenera desde reglas si es determinista.
+- Cada jugada **recarga** la partida del repositorio, aplica la lógica de dominio y hace `save()` del nuevo estado.
+
+**Enums del juego** (`GameState`, `ZoneType`) se persisten como texto legible, nunca como ordinal:
+
+```java
+@Enumerated(EnumType.STRING)      // "IN_PROGRESS", no 1 → estable ante reordenar el enum
+@Column(nullable = false)
+private GameState state;
+```
+
+> Separar el **dominio POJO** (lógica de juego, sin JPA) de la **entidad JPA** (persistencia) es válido y recomendado
+> (ver `skills/game-engine-modeling.md`). Si el enunciado es simple, la entidad puede llevar la lógica directamente;
+> si es rico, mantené el dominio como POJO y mapealo a/desde la entidad.
 
 ---
 
